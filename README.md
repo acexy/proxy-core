@@ -2,7 +2,24 @@
 
 `proxy-core` is a command-line HTTP/1.1 and SOCKS5 forward proxy. It detects the protocol on each connection, so HTTP and SOCKS5 clients can use the same TCP port. It forwards traffic directly to the requested destination.
 
-## Build
+## Download
+
+Download the archive for your platform from [GitHub Releases](https://github.com/acexy/proxy-core/releases).
+
+| Platform | Archive |
+| --- | --- |
+| Linux x86-64 | `proxy-core-linux-amd64.tar.gz` |
+| Linux ARM64 | `proxy-core-linux-arm64.tar.gz` |
+| macOS Intel | `proxy-core-darwin-amd64.tar.gz` |
+| macOS Apple Silicon | `proxy-core-darwin-arm64.tar.gz` |
+
+Each release includes `SHA256SUMS` for verifying its archives. Extract the archive for your platform, for example on Apple Silicon.
+
+```sh
+tar -xzf proxy-core-darwin-arm64.tar.gz
+```
+
+## Build from source
 
 Use Go 1.27 or later. The build uses only the Go standard library. From the repository root, run:
 
