@@ -1,6 +1,6 @@
 # proxy-core
 
-`proxy-core` is a command-line HTTP/1.1 and SOCKS5 forward proxy. It detects the protocol on each connection, so HTTP and SOCKS5 clients can use the same TCP port. It forwards traffic directly to the requested destination.
+`proxy-core` is a command-line HTTP/1.1 and SOCKS5 forward proxy. It detects the protocol on each connection, so HTTP and SOCKS5 clients can use the same TCP port. It can forward directly or through one HTTP or SOCKS5 proxy.
 
 ## Download
 
@@ -35,7 +35,20 @@ go build -o proxy-core .
 
 The `-listen` flag requires an explicit host and a numeric port from 1 to 65535. Put IPv6 addresses in brackets, for example `-listen '[::1]:7890'`. The proxy runs in the foreground. Stop it with Ctrl+C or SIGTERM.
 
-HTTP and SOCKS5 connections are unauthenticated. Use a loopback address to restrict access to the local machine.
+## Authentication and upstream routing
+
+Authentication and upstream routing are optional and independent. By default, clients need no credentials and connections go directly to the destination. Bind to loopback to restrict access to the local machine.
+
+```sh
+./proxy-core -listen 127.0.0.1:7890 -auth 'CLIENT_USER:CLIENT_PASSWORD' \
+  -upstream 'socks5://UPSTREAM_USER:UPSTREAM_PASSWORD@127.0.0.1:1080'
+```
+
+- `-auth user:password` requires HTTP Basic proxy authentication on each request (including CONNECT) or SOCKS5 username/password authentication. Each field must contain 1–255 bytes. The first colon separates the fields.
+- `-upstream` accepts one `http://host:port` or `socks5://host:port` URL. Optional credentials in the URL apply only to that hop. Percent-encode reserved characters in URL credentials.
+- With an upstream, ordinary HTTP requests use HTTP forwarding or SOCKS5 CONNECT. TCP tunnels use the upstream's CONNECT method. BIND and UDP ASSOCIATE return command unsupported. Upstream failures never trigger a direct connection.
+
+Command-line credentials may appear in shell history and process listings. Neither authentication protocol encrypts credentials. Use trusted or separately protected connections.
 
 ## Client examples
 

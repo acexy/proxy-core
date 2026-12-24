@@ -109,7 +109,7 @@ func (p *proxy) serveSOCKS(ctx context.Context, conn *bufferedConn) {
 	if err := conn.SetWriteDeadline(time.Now().Add(handshakeTimeout)); err != nil {
 		return
 	}
-	if !negotiateSOCKS(conn) {
+	if !p.negotiateSOCKS(conn) {
 		return
 	}
 
@@ -118,7 +118,7 @@ func (p *proxy) serveSOCKS(ctx context.Context, conn *bufferedConn) {
 		return
 	}
 	command := request[1]
-	if command != socksConnect && command != socksBind && command != socksUDP {
+	if command != socksConnect && (p.upstream != nil || (command != socksBind && command != socksUDP)) {
 		writeSOCKSReply(conn, socksCommandUnsupported, netip.AddrPort{})
 		return
 	}
@@ -141,7 +141,7 @@ func (p *proxy) serveSOCKS(ctx context.Context, conn *bufferedConn) {
 }
 
 func (p *proxy) connectSOCKS(ctx context.Context, conn *bufferedConn, address socksAddress) {
-	target, err := p.dialer.DialContext(ctx, "tcp", address.String())
+	target, err := p.dialTCP(ctx, "tcp", address.String())
 	if err != nil {
 		writeSOCKSReply(conn, socksDialFailure(err), netip.AddrPort{})
 		return
@@ -245,7 +245,7 @@ func socksPeerAllowed(ips []netip.Addr, port uint16, peer netip.AddrPort) bool {
 	return false
 }
 
-func negotiateSOCKS(conn net.Conn) bool {
+func (p *proxy) negotiateSOCKS(conn net.Conn) bool {
 	var greeting [2]byte
 	if _, err := io.ReadFull(conn, greeting[:]); err != nil || greeting[0] != socksVersion {
 		return false
@@ -254,11 +254,18 @@ func negotiateSOCKS(conn net.Conn) bool {
 	if _, err := io.ReadFull(conn, methods[:greeting[1]]); err != nil {
 		return false
 	}
+	wanted := byte(socksNoAuth)
+	if p.auth.user != "" {
+		wanted = socksPassword
+	}
 	for _, method := range methods[:greeting[1]] {
-		if method != socksNoAuth {
+		if method != wanted {
 			continue
 		}
-		_, err := conn.Write([]byte{socksVersion, socksNoAuth})
+		_, err := conn.Write([]byte{socksVersion, wanted})
+		if err == nil && wanted == socksPassword {
+			return p.auth.authenticateSOCKS(conn)
+		}
 		return err == nil
 	}
 	conn.Write([]byte{socksVersion, socksNoMethod})

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -14,14 +15,16 @@ import (
 const handshakeTimeout = 10 * time.Second
 
 type proxy struct {
+	auth        credentials
+	upstream    *url.URL
 	dialer      net.Dialer
 	forwardHTTP http.Handler
 }
 
-func serve(ctx context.Context, listener net.Listener) error {
+func (p *proxy) serve(ctx context.Context, listener net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(ctx, func() { listener.Close() })
-	p := proxy{dialer: net.Dialer{Timeout: handshakeTimeout}}
+	p.dialer.Timeout = handshakeTimeout
 	transport := &http.Transport{
 		DialContext:           p.dialer.DialContext,
 		DisableCompression:    true,
@@ -30,6 +33,13 @@ func serve(ctx context.Context, listener net.Listener) error {
 		ResponseHeaderTimeout: 30 * time.Second,
 	}
 	defer transport.CloseIdleConnections()
+	if p.upstream != nil {
+		if p.upstream.Scheme == "http" {
+			transport.Proxy = http.ProxyURL(p.upstream)
+		} else {
+			transport.DialContext = p.dialTCP
+		}
+	}
 	p.forwardHTTP = newHTTPForwarder(transport)
 
 	inbound := &httpListener{Listener: listener, connections: make(chan net.Conn), done: make(chan struct{})}
