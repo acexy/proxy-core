@@ -53,6 +53,10 @@ func (t httpForwardTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	if err != nil {
 		return nil, err
 	}
+	if t.Proxy != nil && response.StatusCode == http.StatusProxyAuthRequired {
+		response.Body.Close()
+		return nil, fmt.Errorf("upstream authentication failed")
+	}
 	connection := response.Header.Values("Connection")
 	if response.StatusCode == http.StatusSwitchingProtocols {
 		upgrade := response.Header.Get("Upgrade")
@@ -71,6 +75,12 @@ func (t httpForwardTransport) RoundTrip(req *http.Request) (*http.Response, erro
 }
 
 func (p *proxy) serveHTTP(w http.ResponseWriter, r *http.Request) {
+	if p.auth.user != "" && !p.auth.acceptsHTTP(r) {
+		w.Header().Set("Proxy-Authenticate", `Basic realm="proxy-core"`)
+		http.Error(w, "Proxy authentication required", http.StatusProxyAuthRequired)
+		return
+	}
+	r.Header.Del("Proxy-Authorization")
 	if r.Method == http.MethodConnect {
 		p.connectHTTP(w, r)
 		return
@@ -200,7 +210,7 @@ func (p *proxy) connectHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target, err := p.dialer.DialContext(r.Context(), "tcp", address)
+	target, err := p.dialTCP(r.Context(), "tcp", address)
 	if err != nil {
 		http.Error(w, "Could not reach upstream", http.StatusBadGateway)
 		return

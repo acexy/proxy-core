@@ -80,7 +80,8 @@ func TestMixedProxy(t *testing.T) {
 	})
 }
 
-func startTestProxy(t *testing.T) string {
+func startTestProxy(t *testing.T) string { return new(proxy).startTestProxy(t) }
+func (p *proxy) startTestProxy(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -88,7 +89,7 @@ func startTestProxy(t *testing.T) string {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, listener) }()
+	go func() { done <- p.serve(ctx, listener) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
